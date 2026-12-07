@@ -547,6 +547,8 @@ function applySnapshot() {
     r.returnPct  = a.unrealized_pct;
     r.dayChange  = a.day_pct;
     r.liveDayPct = a.day_pct;
+    r.dayOpen    = a.day_open !== false;
+    r.dayLast    = a.day_last;
     r.livePrice  = a.live ? a.price : null;
     r.vol        = a.vol_3m ? a.vol_3m.daily : null;
     r.volInfo    = a.vol_3m || null;
@@ -709,7 +711,9 @@ function renderSummaryCards() {
     setCard('cv-total', displayAmt(t.account), '');
     sub(`<span class="pv">holdings ${displayAmt(t.holdings)} · cash ${displayAmt(t.cash)}</span><br>${alt}`);
     setCard('cv-day', displayAmt(t.day_pnl), pctClass(t.day_pnl));
-    setCard('cv-day-pct', fmtPct(t.day_pct), pctClass(t.day_pct), true);
+    setCard('cv-day-pct', fmtPct(t.day_pct) + (t.day_waiting ? ` · ${t.day_waiting} not open yet` : ''), pctClass(t.day_pct), true);
+    const dp = document.getElementById('cv-day-pct');
+    if (dp) dp.title = t.day_waiting ? `Only moves of ${t.day_session} are counted. ${t.day_waiting} holdings (US stocks before 15:30) have not traded yet that day and count 0.` : '';
     setCard('cv-return', displayAmt(t.all_time), pctClass(t.all_time));
     setCard('cv-return-pct', `${fmtPct(t.all_time_pct)} on deposits · unrealised ${displayAmt(t.unrealized)}`, pctClass(t.all_time), true);
   } else {
@@ -795,6 +799,9 @@ function volCell(x) {
 
 // Day %: bold when today's move is at least twice the usual daily move (the Vol 3M column right before it); the tooltip says how many times
 function dayCell(pct, x) {
+  if (x.dayOpen === false) {                         // its market has not opened yet today: counted 0 in Today's P&L
+    return `<td class="dim" title="Not open yet today (counted 0 in Today's P&L). Last session: ${fmtPct(x.dayLast)}">—</td>`;
+  }
   const v = x.vol, z = (v && pct != null && !isNaN(pct)) ? pct / v : null;
   const tip = z == null ? '' : ` title="Today's move is ${Math.abs(z).toFixed(1)}x its usual daily move (3-month volatility ${v.toFixed(2)}%)"`;
   return `<td class="${pctClass(pct)}${z != null && Math.abs(z) >= 2 ? ' big-move' : ''}"${tip}>${fmtPct(pct)}</td>`;

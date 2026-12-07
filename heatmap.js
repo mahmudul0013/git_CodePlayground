@@ -188,7 +188,7 @@ function renderHeat() {
     if (!t) { tip.hidden = true; return; }
     const { a, g } = data[+t.dataset.i], s = S.sectors && S.sectors.sectors && S.sectors.sectors[a.isin] || {};
     tip.innerHTML = `<b>${esc(a.name)}</b><br><span class="pv">${fmt(a.value)} kr</span> · ${(a.value / total * 100).toFixed(1).replace('.', ',')}% of portfolio<br>`
-      + `Today: <span class="${cls(a.day_pct)}">${a.day_pct == null ? '—' : pct(a.day_pct, 2)}</span> · Unrealised: <span class="pv ${cls(a.unrealized)}">${sgn(a.unrealized)} kr (${a.unrealized_pct == null ? '—' : pct(a.unrealized_pct, 1)})</span><br>`
+      + `Today: ${a.day_open === false ? '<span class="dim">not open yet</span>' : `<span class="${cls(a.day_pct)}">${a.day_pct == null ? '—' : pct(a.day_pct, 2)}</span>`} · Unrealised: <span class="pv ${cls(a.unrealized)}">${sgn(a.unrealized)} kr (${a.unrealized_pct == null ? '—' : pct(a.unrealized_pct, 1)})</span><br>`
       + `${esc(g.name)}${s.industry ? ' · ' + esc(s.industry) : ''} · ${esc(a.type)} · ${esc(COUNTRY[a.domicile] || a.domicile)}`;
     tip.hidden = false;
     const r = box.getBoundingClientRect();
@@ -224,7 +224,7 @@ function holdings() {
   const meta = new Map((S.data.assets || []).map(a => [a.isin, a]));
   if (!S.snap) return (S.data.assets || []).filter(a => a.value > 0);            // snapshot not loaded: /api/assets is already valued by the server
   return Object.entries(S.snap.assets).filter(([, x]) => x.value > 0).map(([isin, x]) => ({ ...(meta.get(isin) || {}), isin, name: x.name, type: x.type || (meta.get(isin) || {}).type,
-    value: x.value, unrealized: x.unrealized, unrealized_pct: x.unrealized_pct, day_pct: x.day_pct, day_pnl: x.day_pnl, live: x.live }));
+    value: x.value, unrealized: x.unrealized, unrealized_pct: x.unrealized_pct, day_pct: x.day_pct, day_pnl: x.day_pnl, day_open: x.day_open, live: x.live }));
 }
 
 function status() {

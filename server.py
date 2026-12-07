@@ -170,7 +170,9 @@ def _live_quote(symbol: str) -> dict | None:
                 prev = c
         return {'symbol': meta.get('symbol', symbol), 'price': price, 'prev': prev, 'currency': meta.get('currency'),
                 'change_pct': round((price / prev - 1) * 100, 4) if prev else None,
-                'time': meta.get('regularMarketTime'), 'state': meta.get('marketState')}
+                'time': meta.get('regularMarketTime'), 'state': meta.get('marketState'),
+                # the trading day this price belongs to (exchange-local date): Today's P&L counts only the latest one
+                'session': time.strftime('%Y-%m-%d', time.gmtime(sess * 86400))}
     except Exception:
         return None
 

@@ -130,9 +130,11 @@ All prices are applied in ONE place on the server (`valuation.py`); the Portfoli
 | **Unrealised** | holdings value minus what the current holdings cost (Nordnet export value minus Nordnet export return) |
 | **All-time result** | account value minus net deposits: includes realised, unrealised, dividends and all costs |
 | **Growth (time-weighted)** | return of the account where a deposit is never growth (growth curve) |
-| **Today's P&L** | change of the holdings today, measured on yesterday's value |
+| **Today's P&L** | change of the holdings on the latest trading day, measured on the previous day's value. A market that has not opened yet that day counts 0 % (US stocks before 15:30 Stockholm time show "—" with their last move in the tooltip, and the tile says "N not open yet"); a Nordnet fund change from an older export counts 0 % too. Before any market opens the previous trading day's full result is shown |
 
 Price used per holding: the live Yahoo price if it is in the same currency as the Nordnet export and within 0.5x-2x of the export price (otherwise the symbol is another instrument and is ignored); funds and unmatched symbols keep the Nordnet export value. Every page shows the basis ("valued 10:20 with live prices for 80 of 86 holdings; the others at the Nordnet export of 2026-11-22").
+
+**Live prices through the day (Stockholm time).** Only regular-session prices are used: Yahoo's US pre-market (10:00-15:30) and after-hours (22:00-02:00) prices are ignored, so a US stock keeps its last close until 15:30. Stockholm, Amsterdam, Oslo and Copenhagen have no extended sessions on Yahoo, and Xetra's listed 07:00-09:00 / 17:30-20:30 windows return no prices. Nordnet funds keep the export value (their price is set once a day). Every live quote carries the trading day it belongs to (`session`, exchange-local date), which Today's P&L uses.
 
 Which Yahoo listing a holding is priced from (`symbols.py`) follows the **Market** column of the holdings export: the listing on that venue (Xetra `.DE`, Euronext Amsterdam `.AS`, Paris `.PA`, Nasdaq Stockholm `.ST`, Oslo `.OL`, Copenhagen `.CO`, Helsinki `.HE`, London `.L`, Toronto `.TO`, SIX `.SW`, New York / Nasdaq no suffix, ...) in the export's currency is chosen, so ASML on Euronext Amsterdam is `ASML.AS` (EUR), not the US `ASML` (USD) that could never value it, the VanEck Semiconductor ETF on Xetra is `VVSM.DE`, not the US `SMH`, and Celestica on the NYSE is `CLS`, not `CLS.TO`. A listing found by name must have the same Yahoo long name as the ISIN's own listing, so a sister share class (Dist / Acc) is never taken. Cached symbols that contradict the market are looked up again once and keep the market used; hand edits (`"source": "manual"` in `symbol_cache.json`) always win. Only public ISINs, names and tickers are sent to Yahoo. Funds (Yahoo `0P...`) keep the Nordnet value. The last day of the growth curve and the end of the Deposit-behaviour tab are anchored to the same live valuation; earlier days are rebuilt from Yahoo daily closes.
 
@@ -195,7 +197,7 @@ testTrading/
 ├── symbols.py / symbol_cache.json   ISIN -> Yahoo symbol (hand edits kept)
 ├── sectors.py / sector_cache.json   Sector / fund category per holding from Yahoo
 ├── valuation.py             The one valuation (snapshot + apply) every page reads; tolerance for the consistency test
-├── tests/                   consistency_test.py (same number everywhere), nav_math_test.py (growth-curve logic), advisor_rules_test.py (plan rules), assistant_test.py (chat answers), symbols_market_test.py (listing per market), https_test.py
+├── tests/                   consistency_test.py (same number everywhere), nav_math_test.py (growth-curve logic), advisor_rules_test.py (plan rules), assistant_test.py (chat answers), valuation_day_test.py (Today's P&L counts only the latest trading day), symbols_market_test.py (listing per market), https_test.py
 ├── nav.py                   Net asset value history (total + per category) from the ledger and Yahoo daily closes
 ├── nav.js / nav.css         The growth curve on the Portfolio page
 ├── reports.py               Earnings / ex-dividend calendar of the holdings (Yahoo calendarEvents, report_cache.json)
