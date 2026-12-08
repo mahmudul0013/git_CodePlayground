@@ -23,7 +23,7 @@ Stop only the dashboard (`pkill` doesn't exist on Windows; `taskkill /IM python.
 
 ## Server PC (where users log in)
 - The live dashboard runs on a **separate server PC**, from the clone `C:\SourceRepo\git_CodePlayground` (branch `TestTrading`, shell: cmd). Its `data\` folder holds the real accounts and uploads, separate from this folder's `data\`. Never touch it from here.
-- Update it (cmd, on the server PC): `stop-dashboard.bat` → back up `data\` to `C:\Backups` → `git stash push -- sector_cache.json symbol_cache.json` (the server rewrites these caches; never stash with `-a`, that would take `data\` too) → `git fetch origin` → `git switch TestTrading` → `git pull` → `start "" /min start-dashboard.bat`. A restart is only needed after code changes.
+- Update it (cmd, on the server PC; proven 24 Nov 2026): `cd /d C:\SourceRepo\git_CodePlayground` → `stop-dashboard.bat` → `git checkout -- sector_cache.json symbol_cache.json` (discards the server's cache edits, which would block the pull; it rebuilds them) → `git fetch origin` → `git checkout TestTrading` → `git pull --ff-only origin TestTrading` → `git --no-pager log --oneline -1` (must match the commit just pushed) → `start-dashboard.bat`. `data\` is git-ignored, so none of this touches it; an optional copy to `C:\Backups` first doesn't hurt. Never `git stash -a` or `git clean -x` there: those would take `data\` too. Until 8 Dec 2026 the server ran `single-source-valuation`; it now follows `TestTrading` only.
 
 ## Data: source of truth
 - **Holdings:** the newest `Innehav Tabell Export, accno N, YYYY-MM-DD.csv` (stocks, ETFs and funds in one file; newest = date in the name, then mtime). Headers contain non-breaking spaces. No type column: `isFundName()` in `app.js` splits off the funds.
