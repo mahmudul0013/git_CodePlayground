@@ -104,6 +104,23 @@ Eye button (`#privacy-btn`) in the header of BOTH pages -> `privacy.js` + `priva
 ## Server launchers
 `start-dashboard.bat` (runs `nordnet_sync.py` ONCE to rebuild portfolio_baseline.json from the 2 newest exports, then the auto-restart server loop; the user drops ALL CSVs into the project folder by hand - no Downloads watching, no `--watch`), `stop-dashboard.bat`, `install-autostart.bat` / `uninstall-autostart.bat` (optional login start via the Startup folder). Server still listens on all interfaces on purpose (Tailscale).
 
+## Server PC update (git pull) — proven 24 Nov and 8 Dec 2026
+The live server is a separate PC (machine `nanohubagent02`), clone `C:\SourceRepo\git_CodePlayground`, branch `TestTrading`, shell **cmd**. After every push to TestTrading, give the user these commands:
+```cmd
+cd /d C:\SourceRepo\git_CodePlayground
+stop-dashboard.bat
+git checkout -- sector_cache.json symbol_cache.json
+git pull --ff-only origin TestTrading
+git --no-pager log --oneline -1
+start-dashboard.bat
+```
+- `git checkout --` discards the server's edits to the two caches (it rewrites them while running; they would block the pull, and it rebuilds them).
+- `git --no-pager log --oneline -1` must show the commit just pushed, e.g. `f7efb0d (HEAD -> TestTrading, origin/TestTrading) ...`. Without `--no-pager` git opens a pager (leave it with `q`).
+- `start-dashboard.bat` runs the server in that window: leave it open (minimised is fine). Then Ctrl+F5 in the browser.
+- `data\` (accounts, passwords, uploads, plan settings) is git-ignored, so a pull never touches it. Never `git stash -a` or `git clean -x` there.
+- If the pull complains about another file: ask the user for `git status` output; don't guess.
+- If the server is ever on another branch: before the pull, run `git fetch origin` then `git checkout TestTrading` (after the cache discard). The server ran `single-source-valuation` until 8 Dec 2026.
+
 ## Conventions
 - Keep Portfolio page untouched except bug fixes; new work goes in the analytics files.
 - Match existing style (compact, comments only for non-obvious "why"). Charts: categorical colours `--s1..--s8` fixed order, green/red only for gain/loss, no dual-axis charts, tooltips on every chart.
