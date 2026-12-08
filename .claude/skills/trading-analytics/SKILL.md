@@ -5,7 +5,7 @@ description: Project knowledge for the testTrading dashboard's Analytics page (N
 
 # Trading Analytics — project state & how to continue
 
-Owner's account: Nordnet 66262387 (SEK). Branch: `TestTrading` (commit + push after every working session — user rule).
+Owner's account: Nordnet 66262387 (SEK). Commit + push after every working session (user rule; branch: see `CLAUDE.md`, "End of a session"). Project overview, run commands and working rules: `CLAUDE.md` in the project root.
 Stack: plain HTML/CSS/vanilla JS, Chart.js 4.4.0 (CDN), Python stdlib only (no pip). Dark TradingView theme tokens in `style.css` / `analytics.css`.
 
 ## Run
@@ -108,7 +108,7 @@ Eye button (`#privacy-btn`) in the header of BOTH pages -> `privacy.js` + `priva
 - Keep Portfolio page untouched except bug fixes; new work goes in the analytics files.
 - Match existing style (compact, comments only for non-obvious "why"). Charts: categorical colours `--s1..--s8` fixed order, green/red only for gain/loss, no dual-axis charts, tooltips on every chart.
 - Test with headless Chrome (puppeteer-core in a scratchpad dir, never in the project) after UI changes.
-- At the end of a session: update this file's "Current results / Ideas", commit, push to `TestTrading`.
+- At the end of a session: update this file's "Current results / Ideas", commit and push (branch: see `CLAUDE.md`).
 
 
 ## Portfolio plan (Nov 2026): one strategy per category
@@ -153,6 +153,11 @@ Eye button (`#privacy-btn`) in the header of BOTH pages -> `privacy.js` + `priva
 - Deposit split in %: `strategy.deposit_plan` adds `pct` (gap shares before the 500 kr rounding, `strategy.pct_split` largest remainder, sums to 100); advisor adds `pct` per `where` item (sums to the group's pct) and `deposit_pct` on the asset. Plan tab "Each deposit goes to" shows only %, the Portfolio buy card "41% of deposit", the assistant "Each deposit: index funds 91%, ..." (an amount in the question is split by the shares). The saved deposit (`plan_settings.json`, no form) now only drives the transition estimate.
 - Scratchpad check.js has 52 checks (headers one row at 1440 / 1024 / 768 and flush, no empty table boxes, no broken dates, deposit % = 100, payers scroll, source bar first and folded, opens with files and notes).
 - Targets changed on the owner's request (Nov 2026): index funds 50 / 40 / 30% for conservative / balanced / aggressive (was 60 / 50 / 40). The 10 points went to big tech, health, industrials, financials, materials and defensive in their earlier proportions; AI caps 10 / 15 / 22% and cash unchanged. `fit_scores` measures index saving against the profile's core target (`core_target`), not a fixed 50%. Tests are target-relative (advisor_rules_test 51, assistant_test 80). Effect on the owner's account at the time was small (core 12% of the account, far under any target): deposit 88% index / 12% cash, same 18 sales, AI back in band ~7 months instead of 8.
+
+## Portfolio page internals (moved from the old `.claude/skill.md`, Dec 2026)
+- **Yahoo proxy** (`server.py`): `/yahoo/*` forwards to `query1.finance.yahoo.com`, falling back to `query2`. The v7 quote batch API needs a crumb/cookie, so the server translates v7 requests to the v8 chart API (no auth) and reassembles the v7 response format.
+- **Last-buy tracking** (`detectAndSaveBuys()` in app.js): `portfolio_baseline.json` holds the PREVIOUS export (written by `nordnet_sync.py`, with a `__ts` Unix-ms stamp). `loadLastBuyData()` compares `__ts` with localStorage `portfolio_snapshot_ts`; a newer baseline resets `S.lastBuy` and seeds `S._snapshot`, so the next detection is the true diff between the two exports. Rules: new position (baseline non-empty) -> lastBuy = full qty at GAV; qty up -> added qty at the derived buy price; qty down or sold -> delete the entry; unchanged -> keep it. Shown as gold `.lb-tag` under Qty `4 (+1)` and Price `200.04 (188.50)`.
+- **Nordnet API mode** (optional): `.env` with `NORDNET_SESSION_TOKEN` (the SESSION cookie copied from DevTools after a BankID login) and `NORDNET_ACCOUNT`, then `python nordnet_sync.py --api`. Never print or commit the token.
 
 ## Today's P&L = the latest trading day only (Dec 2026, user request)
 - `server._live_quote` adds `session` (exchange-local date of regularMarketTime). Only regular-session prices are used (`includePrePost=false`): US pre-market / after-hours ignored on purpose; EU venues have no extended prices on Yahoo.
