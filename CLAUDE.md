@@ -21,6 +21,10 @@ python nordnet_sync.py            # rebuild portfolio_baseline.json from the 2 n
 Stop only the dashboard (`pkill` doesn't exist on Windows; `taskkill /IM python.exe /F` kills every Python process):
 `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | ? CommandLine -match server.py | % { Stop-Process -Id $_.ProcessId -Force }`
 
+## Server PC (where users log in)
+- The live dashboard runs on a **separate server PC**, from the clone `C:\SourceRepo\git_CodePlayground` (branch `TestTrading`, shell: cmd). Its `data\` folder holds the real accounts and uploads, separate from this folder's `data\`. Never touch it from here.
+- Update it (cmd, on the server PC): `stop-dashboard.bat` → back up `data\` to `C:\Backups` → `git stash push -- sector_cache.json symbol_cache.json` (the server rewrites these caches; never stash with `-a`, that would take `data\` too) → `git fetch origin` → `git switch TestTrading` → `git pull` → `start "" /min start-dashboard.bat`. A restart is only needed after code changes.
+
 ## Data: source of truth
 - **Holdings:** the newest `Innehav Tabell Export, accno N, YYYY-MM-DD.csv` (stocks, ETFs and funds in one file; newest = date in the name, then mtime). Headers contain non-breaking spaces. No type column: `isFundName()` in `app.js` splits off the funds.
 - **Ledger:** the newest `transactions-and-notes-export*.csv` (UTF-16, tab separated, Swedish headers; sells `SÅLT` with Å, buys `KÖPT`).
