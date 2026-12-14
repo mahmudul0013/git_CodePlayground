@@ -46,6 +46,19 @@ Stop only the dashboard (`pkill` doesn't exist on Windows; `taskkill /IM python.
 5. **Advice is position management, not a forecast.** Thresholds were tuned on the same data as the back-test, so present any edge as small.
 6. **Privacy:** money values go through the privacy toggle (wrap new ones in `<span class="pv">`). Never print or commit the Nordnet session token from `.env`.
 
+## Subagents: choose the model per task
+The owner asked for this (2026-12-08): every subagent call names its model by the work, even when that model costs more than the session's own model. Don't leave the model field empty.
+
+| The subagent's job | Model |
+|---|---|
+| Search the code, read files, summarize logs or exports (Explore or general-purpose) | `haiku` |
+| Clearly specified coding: a UI change, a test, a refactor with a known plan | `sonnet` |
+| Design decisions, hard bugs, reviews, anything touching numbers (`valuation.py`, cost basis, P&L) or trading rules (`advisor.py`, `strategy*.py`, back-tests) | `opus` |
+
+- When unsure between two models, choose the stronger one. List each subagent's model in the plan before starting them.
+- Forks always run on the session's model, and any model given to them is ignored. For parallel workers that need a different model, use general-purpose with a model.
+- The `next-trading` agent is fixed to `opus` in its own file.
+
 ## Design tokens
 Dark theme by default, light theme via `data-theme="light"` (`theme.js`); the same tokens are in `style.css`, `analytics.css` and `auth.css`. Dark: background `#131722`, surface `#1E2130`, border `#2A2E39`, text `#D1D4DC` / dim `#787B86`, accent `#2962FF`, green `#26A69A`, red `#EF5350`, gold `#F7C948` (last-buy tags). Full spec: `DesignGuide.md`.
 
