@@ -26,6 +26,7 @@ const fmt = n => (n == null || isNaN(n)) ? '—' : nf0.format(Math.round(n)).rep
 const sgn = n => (n == null || isNaN(n)) ? '—' : (n > 0 ? '+' : '') + fmt(n);
 const pct = (n, d = 1) => (n == null || isNaN(n)) ? '—' : n.toFixed(d).replace('.', ',') + '%';
 const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+const dayLabel = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 
 function mkChart(id, cfg) {
   if (S.charts[id]) S.charts[id].destroy();
@@ -143,7 +144,8 @@ function heatGroups() {
   for (const g of groups) {
     g.items.sort((x, y) => y.v - x.v);
     g.weight = g.v / total * 100;
-    g.metric = g.items.reduce((s, i) => s + (i.m ?? 0) * i.v, 0) / g.v;       // value-weighted average of the colour metric
+    // value-weighted average of the colour metric; none known (funds valued at an older export have no day change) -> null, shown "—"
+    g.metric = g.items.some(i => i.m != null) ? g.items.reduce((s, i) => s + (i.m ?? 0) * i.v, 0) / g.v : null;
   }
   return { groups, total, held: S.snap ? S.snap.totals.positions : held.length };
 }
@@ -156,8 +158,10 @@ function renderHeat() {
   const { groups, total, held } = heatGroups();
   const kind = S.heat.color, unit = kind === 'day' ? 'today' : 'vs. your cost (GAV)';
   const loading = S.heat.group === 'cat' && (!S.sectors || S.sectors.pending > 0 || S.sectors.pending_for);
+  const prev = kind === 'day' && S.snap ? S.snap.totals.day_prev : 0;
   $('heat-hint').innerHTML = `${held} holdings, <span class="pv">${fmt(total)} kr</span>. Tile size = market value, colour = change ${unit}`
     + (S.heat.group === 'cat' ? '. Category = sector from Yahoo Finance for stocks; ETFs and funds have no sector there and are grouped as ETFs / Funds.' : '.')
+    + (prev ? ` ${prev} holdings whose market has not opened yet today show their last close until it opens.` : '')
     + (loading ? ' Looking up categories…' : '');
   const P = heatPalette();
   $('heat-scale').innerHTML = `<span>−${HEAT_SCALE[kind]}%</span><i style="background:linear-gradient(90deg,rgb(${P.bad}),rgb(${P.neutral}),rgb(${P.good}))"></i><span>+${HEAT_SCALE[kind]}%</span>`;
@@ -188,7 +192,7 @@ function renderHeat() {
     if (!t) { tip.hidden = true; return; }
     const { a, g } = data[+t.dataset.i], s = S.sectors && S.sectors.sectors && S.sectors.sectors[a.isin] || {};
     tip.innerHTML = `<b>${esc(a.name)}</b><br><span class="pv">${fmt(a.value)} kr</span> · ${(a.value / total * 100).toFixed(1).replace('.', ',')}% of portfolio<br>`
-      + `Today: ${a.day_open === false ? '<span class="dim">not open yet</span>' : `<span class="${cls(a.day_pct)}">${a.day_pct == null ? '—' : pct(a.day_pct, 2)}</span>`} · Unrealised: <span class="pv ${cls(a.unrealized)}">${sgn(a.unrealized)} kr (${a.unrealized_pct == null ? '—' : pct(a.unrealized_pct, 1)})</span><br>`
+      + `Today: <span class="${cls(a.day_pct)}">${a.day_pct == null ? '—' : pct(a.day_pct, 2)}</span>${a.day_prev ? ` <span class="dim">(last close ${esc(dayLabel(a.day_asof))}, not open yet)</span>` : ''} · Unrealised: <span class="pv ${cls(a.unrealized)}">${sgn(a.unrealized)} kr (${a.unrealized_pct == null ? '—' : pct(a.unrealized_pct, 1)})</span><br>`
       + `${esc(g.name)}${s.industry ? ' · ' + esc(s.industry) : ''} · ${esc(a.type)} · ${esc(COUNTRY[a.domicile] || a.domicile)}`;
     tip.hidden = false;
     const r = box.getBoundingClientRect();
@@ -204,7 +208,7 @@ function renderHeat() {
   const dayKr = groups.reduce((s, g) => s + g.day, 0);
   table('tb-heat', [gname[0].toUpperCase() + gname.slice(1), 'Value kr', 'Weight', 'Holdings', 'Unrealised kr', S.heat.color === 'day' ? 'Today' : 'vs. cost'],
     groups.map(g => [esc(g.name), { v: `<span class="pv">${fmt(g.v)}</span>` }, g.weight.toFixed(1).replace('.', ',') + '%', g.items.length,
-      { v: `<span class="pv">${sgn(g.pnl)}</span>`, c: cls(g.pnl) }, { v: (g.metric > 0 ? '+' : '') + g.metric.toFixed(2).replace('.', ',') + '%', c: cls(g.metric) }]));
+      { v: `<span class="pv">${sgn(g.pnl)}</span>`, c: cls(g.pnl) }, { v: g.metric == null ? '—' : (g.metric > 0 ? '+' : '') + g.metric.toFixed(2).replace('.', ',') + '%', c: cls(g.metric) }]));
 
   // ---- concentration read-out
   const plural = gname === 'category' ? 'categories' : gname + 's';
@@ -224,7 +228,7 @@ function holdings() {
   const meta = new Map((S.data.assets || []).map(a => [a.isin, a]));
   if (!S.snap) return (S.data.assets || []).filter(a => a.value > 0);            // snapshot not loaded: /api/assets is already valued by the server
   return Object.entries(S.snap.assets).filter(([, x]) => x.value > 0).map(([isin, x]) => ({ ...(meta.get(isin) || {}), isin, name: x.name, type: x.type || (meta.get(isin) || {}).type,
-    value: x.value, unrealized: x.unrealized, unrealized_pct: x.unrealized_pct, day_pct: x.day_pct, day_pnl: x.day_pnl, day_open: x.day_open, live: x.live }));
+    value: x.value, unrealized: x.unrealized, unrealized_pct: x.unrealized_pct, day_pct: x.day_pct, day_pnl: x.day_pnl, day_prev: x.day_prev, day_asof: x.day_asof, live: x.live }));
 }
 
 function status() {

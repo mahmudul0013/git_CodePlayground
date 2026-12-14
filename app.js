@@ -547,8 +547,8 @@ function applySnapshot() {
     r.returnPct  = a.unrealized_pct;
     r.dayChange  = a.day_pct;
     r.liveDayPct = a.day_pct;
-    r.dayOpen    = a.day_open !== false;
-    r.dayLast    = a.day_last;
+    r.dayPrev    = !!a.day_prev;
+    r.dayAsof    = a.day_asof;
     r.livePrice  = a.live ? a.price : null;
     r.vol        = a.vol_3m ? a.vol_3m.daily : null;
     r.volInfo    = a.vol_3m || null;
@@ -711,9 +711,10 @@ function renderSummaryCards() {
     setCard('cv-total', displayAmt(t.account), '');
     sub(`<span class="pv">holdings ${displayAmt(t.holdings)} · cash ${displayAmt(t.cash)}</span><br>${alt}`);
     setCard('cv-day', displayAmt(t.day_pnl), pctClass(t.day_pnl));
-    setCard('cv-day-pct', fmtPct(t.day_pct) + (t.day_waiting ? ` · ${t.day_waiting} not open yet` : ''), pctClass(t.day_pct), true);
+    setCard('cv-day-pct', fmtPct(t.day_pct) + (t.day_prev ? ` · ${t.day_prev} at last close` : ''), pctClass(t.day_pct), true);
     const dp = document.getElementById('cv-day-pct');
-    if (dp) dp.title = t.day_waiting ? `Only moves of ${t.day_session} are counted. ${t.day_waiting} holdings (US stocks before 15:30) have not traded yet that day and count 0.` : '';
+    if (dp) dp.title = t.day_prev ? `Each holding's move since its previous close. ${t.day_prev} holdings whose market has not opened yet today `
+      + `(US stocks before 15:30 Stockholm time) show and count their last trading day's move (in italics) until their market opens.` : '';
     setCard('cv-return', displayAmt(t.all_time), pctClass(t.all_time));
     setCard('cv-return-pct', `${fmtPct(t.all_time_pct)} on deposits · unrealised ${displayAmt(t.unrealized)}`, pctClass(t.all_time), true);
   } else {
@@ -797,14 +798,20 @@ function volCell(x) {
   return `<td class="col-vol ${cls}" title="${escHtml(tip)}">${v.toFixed(2)}%</td>`;
 }
 
-// Day %: bold when today's move is at least twice the usual daily move (the Vol 3M column right before it); the tooltip says how many times
+const dayName = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+
+// Day %: the move since the holding's previous close. A market not open yet today keeps its last trading day's move, in
+// italics. Bold when the move is at least twice the usual daily move (the Vol 3M column right before it).
 function dayCell(pct, x) {
-  if (x.dayOpen === false) {                         // its market has not opened yet today: counted 0 in Today's P&L
-    return `<td class="dim" title="Not open yet today (counted 0 in Today's P&L). Last session: ${fmtPct(x.dayLast)}">—</td>`;
+  if (pct == null || isNaN(pct)) {
+    const tip = S.snap && S.snap.export_date ? ` title="Valued at the Nordnet export of ${S.snap.export_date}: no move since then is counted"` : '';
+    return `<td class="flat"${tip}>—</td>`;
   }
-  const v = x.vol, z = (v && pct != null && !isNaN(pct)) ? pct / v : null;
-  const tip = z == null ? '' : ` title="Today's move is ${Math.abs(z).toFixed(1)}x its usual daily move (3-month volatility ${v.toFixed(2)}%)"`;
-  return `<td class="${pctClass(pct)}${z != null && Math.abs(z) >= 2 ? ' big-move' : ''}"${tip}>${fmtPct(pct)}</td>`;
+  const v = x.vol, z = v ? pct / v : null, tips = [];
+  if (x.dayPrev) tips.push(`Last close (${dayName(x.dayAsof)}): its market has not opened yet today. Counted in Today's P&L until it opens.`);
+  if (z != null) tips.push(`The move is ${Math.abs(z).toFixed(1)}x its usual daily move (3-month volatility ${v.toFixed(2)}%).`);
+  const tip = tips.length ? ` title="${tips.join(' ')}"` : '';
+  return `<td class="${pctClass(pct)}${z != null && Math.abs(z) >= 2 ? ' big-move' : ''}${x.dayPrev ? ' day-prev' : ''}"${tip}>${fmtPct(pct)}</td>`;
 }
 
 function sortVal(item, col) {

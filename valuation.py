@@ -10,11 +10,14 @@ Definitions (these names and meanings are used on every page):
   Unrealised       = Holdings value - what the current holdings cost (cost = Nordnet export value - Nordnet export return)
   All-time result  = Account value - net deposits (all money in minus money out; includes dividends, fees, realised and unrealised)
   Growth (TWR)     = time-weighted return of the account: deposits are never growth (see nav.py)
-  Today's P&L      = sum of (value - value / (1 + today's change)) over the holdings, i.e. the change measured on yesterday's value.
-                     "Today" is the latest trading day among the live quotes (each quote carries its exchange-local 'session'
-                     date). A holding whose market has not opened in that day yet (US stocks before 15:30 Stockholm time) counts
-                     0 %, and so does a Nordnet export change older than that day (funds): only moves of that day are summed.
-                     Before any market opens, the latest day is the previous one, so the page shows that day's full result.
+  Today's P&L      = sum of (value - value / (1 + day change)) over the holdings, i.e. the change measured on the previous close.
+                     Day change = each holding's move since its previous close, as every broker and heat map shows it: a holding
+                     whose market has not opened yet today (US stocks before 15:30 Stockholm time) keeps its last trading day's
+                     move until its market opens, and is marked 'day_prev' (its 'day_asof' is older than the newest trading day
+                     among the live prices). Zeroing those instead was tried (Dec 2026) and rejected: one Frankfurt listing that
+                     opens at 08:00 turned every other holding to 0 for an hour, and the US half of the heat map went grey all
+                     morning. A holding valued at the Nordnet export (funds) has no day change (None) when the export is older
+                     than the newest trading day: its value has not moved since the export.
 
 Price used per holding: the live Yahoo price when it is in the same currency as the Nordnet export and within 0.5x-2x of the
 export price (otherwise the symbol is another instrument or listing and is ignored); funds and unmatched symbols keep the
@@ -45,37 +48,42 @@ def _export_date(payload):
     return m.group(0) if m else None
 
 
+def _live_ratio(a, q):
+    """live price / export price when the quote prices this holding (same currency, 0.5x-2x, never a 0P fund), else None."""
+    if not (q and q.get('price') and a.get('price')) or str(q.get('symbol') or '').startswith('0P') \
+            or str(q.get('currency') or '').upper() != str(a.get('ccy') or '').upper():
+        return None
+    r = q['price'] / a['price']
+    return r if 0.5 < r < 2 else None
+
+
 def snapshot(payload, quotes=None, now=None, vol=None):
-    """Value the holdings of `payload` (one user's analytics payload) with the live `quotes` {isin: {price, currency, change_pct, symbol}}.
+    """Value the holdings of `payload` (one user's analytics payload) with the live `quotes` {isin: {price, currency, change_pct, symbol, session}}.
     -> {ok, asof, export_date, assets: {isin: {...}}, totals: {...}}"""
     quotes = quotes or {}
     ov = (payload.get('insights') or {}).get('overview') or {}
-    assets, live_n, waiting = {}, 0, 0
+    assets, live_n, prev_n = {}, 0, 0
     exp_date = _export_date(payload)
-    # the latest trading day of the quotes used (only held assets are quoted); None when quotes carry no session (old callers)
-    latest = max((q['session'] for q in quotes.values() if q and q.get('session') and q.get('price')), default=None)
-    for a in payload.get('assets') or []:
-        if not (a.get('held') and a.get('value') and a.get('isin')):
-            continue
+    held = [a for a in payload.get('assets') or [] if a.get('held') and a.get('value') and a.get('isin')]
+    # the newest trading day among the live prices used; None when quotes carry no session (older callers)
+    latest = max((quotes[a['isin']]['session'] for a in held
+                  if _live_ratio(a, quotes.get(a['isin'])) and quotes[a['isin']].get('session')), default=None)
+    export_old = bool(latest and exp_date and exp_date < latest)   # the export's 'Idag %' belongs to an earlier day
+    for a in held:
         v_exp = float(a['value'])
         cost = v_exp - float(a.get('unrealized') or 0.0)
-        price, day, live, symbol = a.get('price'), a.get('day_pct'), False, None
-        day_open, day_last = True, None
-        if latest and exp_date and exp_date < latest and day is not None:
-            day_open, day_last, day = False, day, 0.0          # the export's change is from an older day (Nordnet funds)
-        v = v_exp
+        price, live, symbol, v = a.get('price'), False, None, v_exp
+        day = None if export_old else a.get('day_pct')        # valued at an older export: nothing moved since, no day change
+        day_asof = exp_date if day is not None else None
         q = quotes.get(a['isin'])
-        if q and q.get('price') and a.get('price') and not str(q.get('symbol') or '').startswith('0P') \
-                and str(q.get('currency') or '').upper() == str(a.get('ccy') or '').upper():
-            r = q['price'] / a['price']
-            if 0.5 < r < 2:
-                v, price, live, symbol = v_exp * r, q['price'], True, q.get('symbol')
-                day_open, day_last = True, None
-                if q.get('change_pct') is not None:
-                    day = q['change_pct']
-                if latest and q.get('session') and q['session'] < latest:
-                    day_open, day_last, day = False, day, 0.0      # its market has not opened yet today: last session's move is not today's
-                    waiting += 1
+        r = _live_ratio(a, q)
+        if r:
+            v, price, live, symbol = v_exp * r, q['price'], True, q.get('symbol')
+            if q.get('change_pct') is not None:
+                day, day_asof = q['change_pct'], q.get('session') or day_asof
+        # its market has not opened yet today: the move shown (and counted) is its last trading day's
+        day_prev = bool(latest and day is not None and day_asof and day_asof < latest)
+        prev_n += day_prev
         unreal = v - cost
         day_pnl = (v - v / (1 + day / 100)) if day is not None and day > -99 else 0.0
         live_n += live
@@ -84,7 +92,7 @@ def snapshot(payload, quotes=None, now=None, vol=None):
             'price': price, 'price_export': a.get('price'), 'live': live, 'symbol': symbol,
             'value': round(v, 2), 'value_export': round(v_exp, 2), 'cost': round(cost, 2),
             'unrealized': round(unreal, 2), 'unrealized_pct': round(unreal / cost * 100, 2) if cost > 0 else a.get('unrealized_pct'),
-            'day_pct': day, 'day_pnl': round(day_pnl, 2), 'day_open': day_open, 'day_last': day_last,
+            'day_pct': day, 'day_pnl': round(day_pnl, 2), 'day_asof': day_asof, 'day_prev': day_prev,
             'vol_3m': (vol or {}).get(a['isin']),          # daily volatility over 3 months (volatility.py), None without Yahoo history
         }
     holdings = sum(x['value'] for x in assets.values())
@@ -103,7 +111,7 @@ def snapshot(payload, quotes=None, now=None, vol=None):
         'net_deposits': round(nd, 2), 'all_time': round(account - nd, 2), 'all_time_pct': round((account - nd) / nd * 100, 2) if nd else None,
         'day_pnl': round(day_pnl, 2), 'day_pct': round(day_pnl / (holdings - day_pnl) * 100, 2) if holdings - day_pnl > 0 else None,
         'positions': len(assets), 'live_positions': live_n,
-        'day_session': latest, 'day_waiting': waiting,          # the trading day of Today's P&L; live holdings not open in it yet
+        'day_session': latest, 'day_prev': prev_n,              # the newest trading day; holdings still showing an earlier day's move
     }
     return {'ok': True, 'asof': (now or __import__('datetime').datetime.now()).isoformat(timespec='seconds'),
             'export_date': _export_date(payload), 'assets': assets, 'totals': totals}

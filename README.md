@@ -130,7 +130,7 @@ All prices are applied in ONE place on the server (`valuation.py`); the Portfoli
 | **Unrealised** | holdings value minus what the current holdings cost (Nordnet export value minus Nordnet export return) |
 | **All-time result** | account value minus net deposits: includes realised, unrealised, dividends and all costs |
 | **Growth (time-weighted)** | return of the account where a deposit is never growth (growth curve) |
-| **Today's P&L** | change of the holdings on the latest trading day, measured on the previous day's value. A market that has not opened yet that day counts 0 % (US stocks before 15:30 Stockholm time show "—" with their last move in the tooltip, and the tile says "N not open yet"); a Nordnet fund change from an older export counts 0 % too. Before any market opens the previous trading day's full result is shown |
+| **Today's P&L** | sum of each holding's move since its previous close, measured on the previous close. A market that has not opened yet today keeps its last trading day's move until it opens (US stocks before 15:30 Stockholm time: shown in italics, the tile says "N at last close", the heat map tooltip says "last close"). A fund valued at an export older than the newest trading day has no day change ("—"): its value has not moved since that export |
 
 Price used per holding: the live Yahoo price if it is in the same currency as the Nordnet export and within 0.5x-2x of the export price (otherwise the symbol is another instrument and is ignored); funds and unmatched symbols keep the Nordnet export value. Every page shows the basis ("valued 10:20 with live prices for 80 of 86 holdings; the others at the Nordnet export of 2026-11-22").
 
